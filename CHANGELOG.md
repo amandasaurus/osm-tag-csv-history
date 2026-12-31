@@ -1,3 +1,7 @@
+# Unreleased
+
+* Add optional `old_lat`, `old_lng`, `new_lat` and `new_lng` columns for nodes.
+
 # v1.0.0rc1 - 2026-09-03
 
 * `-k`/`--key` supports prefix searching, and substring. `-k *foo*` is

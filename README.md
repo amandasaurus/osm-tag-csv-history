@@ -144,6 +144,12 @@ Default values, in order
 
 * `object_type_short`/`object_type_long` OSM type of the object (`n`/`w`/`r`, or `node`/`way`/`relation`)
 * `raw_id` OSM id of the object
+* `old_lat`, `old_lng` Latitude and longitude of the previous node version in decimal degrees.
+* `new_lat`, `new_lng` Latitude and longitude of the current node version in decimal degrees.
+  For example, use `--append-columns old_lat,old_lng,new_lat,new_lng` to keep both
+  positions on each tag change. Coordinates are empty for ways, relations, and
+  missing or deleted versions. Moving a node without changing any tags still
+  produces no row.
 * `epoch_datetime` Date time (Unix epoch time) the object was created. This is
   how the data is stored in an OSM PBF file. This (rather than the ISO string
   `datetime`) makes processing about 15% faster (because the conversion of
