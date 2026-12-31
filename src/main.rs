@@ -24,7 +24,7 @@ use std::str::FromStr;
 use std::time::Instant;
 
 use clap::{Arg, ArgAction, Command, value_parser};
-use osmio::{OSMObjBase, OSMObjectType, OSMReader, obj_types::StringOSMObj};
+use osmio::{Node, OSMObj, OSMObjBase, OSMObjectType, OSMReader, obj_types::StringOSMObj};
 
 use anyhow::{Context, Result};
 use flate2::Compression;
@@ -98,6 +98,10 @@ enum Column {
     ObjectTypeLong,
     NewVersion,
     OldVersion,
+    NewLat,
+    NewLng,
+    OldLat,
+    OldLng,
     IsoDatetime,
     EpochDatetime,
     DatetimeFmt(String, Tz, String),
@@ -138,6 +142,10 @@ impl FromStr for Column {
             "raw_id" | "osm_raw_id" => Ok(Column::RawId),
             "new_version" => Ok(Column::NewVersion),
             "old_version" => Ok(Column::OldVersion),
+            "new_lat" => Ok(Column::NewLat),
+            "new_lng" => Ok(Column::NewLng),
+            "old_lat" => Ok(Column::OldLat),
+            "old_lng" => Ok(Column::OldLng),
             "datetime" | "iso_datetime" | "iso_timestamp" => Ok(Column::IsoDatetime),
             "epoch" | "epoch_datetime" | "epoch_timestamp" => Ok(Column::EpochDatetime),
             "new_datetime" | "new_iso_datetime" | "new_iso_timestamp" => Ok(Column::IsoDatetime),
@@ -194,6 +202,10 @@ impl Column {
             Column::RawId => "raw_id".into(),
             Column::NewVersion => "new_version".into(),
             Column::OldVersion => "old_version".into(),
+            Column::NewLat => "new_lat".into(),
+            Column::NewLng => "new_lng".into(),
+            Column::OldLat => "old_lat".into(),
+            Column::OldLng => "old_lng".into(),
             Column::IsoDatetime => "iso_datetime".into(),
             Column::EpochDatetime => "epoch_datetime".into(),
             Column::DatetimeFmt(tz_name, _tz, fmt) => {
@@ -336,8 +348,10 @@ fn main() -> Result<()> {
     raw_id: just the numeric if
     object_type_short, osm_type_short: N, W, R for the object
     object_type_long, osm_type_long: node, way, relation for the object
-    new_version: Old version number
-    old_version: New version number:
+    new_version: Current version number
+    old_version: Previous version number
+    new_lat, new_lng: Current node latitude and longitude in degrees (empty if unavailable)
+    old_lat, old_lng: Previous node latitude and longitude in degrees (empty if unavailable)
     iso_datetime, datetime, iso_timestamp: ISO Timestamp of the new object
     epoch, epoch_datetime, epoch_timestamp: Unix Epoch timestamp (seconds since 1 Jan 1970) of the new object
     datetime.TZ.FMT: Datetime in timezone TZ strftime format FMT
@@ -752,6 +766,19 @@ fn main() -> Result<()> {
                                     write!(field_bytes, "{}", v).unwrap();
                                 }
                             }
+                            Column::NewLat | Column::NewLng | Column::OldLat | Column::OldLng => {
+                                let obj = match column {
+                                    Column::OldLat | Column::OldLng => *last,
+                                    _ => Some(curr),
+                                };
+                                if let Some((lat, lng)) = obj.and_then(node_coordinates) {
+                                    let value = match column {
+                                        Column::OldLat | Column::NewLat => lat,
+                                        _ => lng,
+                                    };
+                                    write!(field_bytes, "{value}")?;
+                                }
+                            }
                             Column::IsoDatetime => {
                                 field_bytes.extend(
                                     curr.timestamp().as_ref().unwrap().to_iso_string().bytes(),
@@ -917,6 +944,10 @@ fn main() -> Result<()> {
         format_time(&(Instant::now() - started_processing))
     );
     Ok(())
+}
+
+fn node_coordinates(obj: &StringOSMObj) -> Option<(f64, f64)> {
+    obj.as_node().filter(|node| !node.deleted())?.lat_lon_f64()
 }
 
 fn encode_field(field: &str, bytes: &mut Vec<u8>, utf8_bytes_buffer: &mut [u8]) {
